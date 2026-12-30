@@ -224,6 +224,8 @@ function loadState() {
   try {
     const local = JSON.parse(localStorage.getItem(LOCAL_KEY) || "{}");
     const loaded = { ...defaultState, ...local };
+    // Preserve preferences from the original version and the language of a partially packed box.
+    loaded.manualLanguage = ["ko","en","ja"].includes(local.lang) && local.manualLanguage !== false;
     loaded.games = (loaded.games || []).map((g) => ({
       ...g,
       playersMin: Number(g.playersMin ?? 1),
@@ -247,6 +249,7 @@ function persist() {
     LOCAL_KEY,
     JSON.stringify({
       lang: state.lang,
+      manualLanguage: !!state.manualLanguage,
       dark: state.dark,
       selectedBoxId: state.selectedBoxId,
       selectedCategory: state.selectedCategory,
@@ -641,6 +644,13 @@ function renderSelectors() {
   el("gameCategory").innerHTML = state.categories.map((c) => `<option value="${c.id}">${nameOf(c)}</option>`).join("");
 }
 
+function labelAddButtons(list) {
+  list.querySelectorAll(".add-btn").forEach(button => {
+    const game = state.games.find(g => String(g.id) === button.dataset.id);
+    if (game) button.setAttribute("aria-label", text("add") + " · " + nameOf(game));
+  });
+}
+
 function renderGames() {
   const q = el("searchInput").value?.trim().toLowerCase() || "";
 
@@ -680,6 +690,7 @@ function renderGames() {
       </article>`
     )
     .join("");
+  labelAddButtons(el("gamesList"));
 }
 
 function renderBox() {
@@ -834,6 +845,7 @@ function renderAdminLists() {
 }
 
 function animateToBox(imgSrc, fromEl) {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
   const fly = document.createElement("img");
   fly.src = imgSrc;
   fly.className = "fly";
@@ -875,6 +887,11 @@ function addGame(id, sourceEl) {
 }
 
 function render() {
+  document.documentElement.lang = state.lang;
+  const theme = el("themeToggle");
+  theme.setAttribute("aria-pressed", String(!!state.dark));
+  theme.setAttribute("aria-label", {ko:"다크 모드", en:"Dark mode", ja:"ダークモード"}[state.lang]);
+  theme.textContent = state.dark ? "☀" : "☾";
   document.documentElement.classList.toggle("dark", state.dark);
   el("languageSelect").value = state.lang;
   if (el("sortSelect")) el("sortSelect").value = state.sortBy || "abc";
@@ -885,6 +902,12 @@ function render() {
   renderRecommend();
   renderPromoLinks();
   renderAdminLists();
+  const removeLabel = {ko:"빼기",en:"Remove",ja:"取り出す"}[state.lang];
+  labelAddButtons(el("recommendList"));
+  document.querySelectorAll("[data-remove-idx]").forEach(button => {
+    const game = selectedGames()[Number(button.dataset.removeIdx)];
+    if (game) button.setAttribute("aria-label", removeLabel + " · " + nameOf(game));
+  });
 }
 
 function bind() {
@@ -899,6 +922,7 @@ function bind() {
       return game && isGameVisible(game, nextLang, state.selectedBoxId);
     });
     state.lang = nextLang;
+    state.manualLanguage = true;
     persist();
     render();
   });
@@ -1340,7 +1364,21 @@ function bind() {
   });
 }
 
+async function startingLanguage() {
+  if (state.manualLanguage || state.selectedGameIds.length) return state.lang;
+  if (location.protocol === "https:" || location.protocol === "http:") {
+    try {
+      const res = await fetch("/api/language", {cache:"no-store", credentials:"omit", referrerPolicy:"no-referrer", signal:AbortSignal.timeout(1800)});
+      const language = res.ok && (await res.json()).language;
+      if (["ko","en","ja"].includes(language)) return language;
+    } catch { /* Local or offline use falls back to the browser. */ }
+  }
+  return (navigator.languages || [navigator.language]).map(tag => tag.toLowerCase().split("-")[0])
+    .find(lang => ["ko","en","ja"].includes(lang)) || "en";
+}
+
 async function init() {
+  state.lang = await startingLanguage();
   bind();
   try {
     await fetchSharedData();

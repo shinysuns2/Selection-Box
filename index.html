@@ -39,7 +39,7 @@
             </label>
           </div>
           <div class="row">
-            <input id="searchInput" type="search" placeholder="검색" />
+            <input aria-labelledby="gamesTitle" id="searchInput" type="search" placeholder="검색" />
             <button id="resetFiltersBtn" class="btn ghost">초기화</button>
           </div>
         </div>
@@ -80,7 +80,7 @@
           <div id="boxPlaceholder" class="box-placeholder">select container</div>
           <div id="dropZone" class="drop-zone"></div>
         </div>
-        <div class="stats">
+        <div class="stats" role="status" aria-atomic="true">
           <div><span id="usedLabel">사용</span>: <strong id="usedValue">0</strong></div>
           <div><span id="remainingLabel">남음</span>: <strong id="remainingValue">0</strong></div>
           <div><span id="fillLabel">채움률</span>: <strong id="fillValue">0%</strong></div>
